@@ -4,7 +4,7 @@ import { Chess } from 'chess.js';
 import { Engine } from './engine.js';
 import { CLASSES, CLASS_BY_ID, explainParts, formatScore, parseGame, pvToSan, reviewGame, scoreWhiteAt, uciToMove, winPercent } from './review.js';
 import { bookName } from './openings.js';
-import { describeGame, findGameByUrl, recentGames } from './chesscom.js';
+import { describeGame, findGameByUrl, pgnFromTcn, recentGames } from './chesscom.js';
 import { ClassIcon, EvalBar, EvalGraph, Icon, MoveList, Piece, PlayerBar } from './components.jsx';
 
 const START_FEN = new Chess().fen();
@@ -265,6 +265,22 @@ export default function App() {
     const pgn = params.get('pgn');
     const gameUrl = params.get('game');
     if (params.get('ply')) pendingPly.current = +params.get('ply') || 0;
+    const tcn = params.get('tcn');
+    if (tcn) {
+      // Sent by the extension straight from the chess.com game page.
+      try {
+        const headers = JSON.parse(params.get('h') || '{}');
+        const color = params.get('color') === 'b' ? 'b' : 'w';
+        const me = color === 'b' ? headers.Black : headers.White;
+        if (me && !localStorage.getItem('mr-user')) {
+          localStorage.setItem('mr-user', me);
+          setUsername(me);
+        }
+        if (loadGame(pgnFromTcn(tcn, headers), { heroColor: color })) return;
+      } catch {
+        /* fall back to looking the game up by its link */
+      }
+    }
     if (pgn) {
       loadGame(pgn);
     } else if (gameUrl) {
@@ -285,6 +301,9 @@ export default function App() {
         const d = describeGame(found.game, saved || found.username);
         loadGame(found.game.pgn, { heroColor: d.color });
       });
+    } else if (localStorage.getItem('mr-user')) {
+      // Opened with nothing to load: show your recent games right away.
+      fetchGames();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

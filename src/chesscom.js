@@ -1,4 +1,5 @@
 // Reads games from chess.com's free public data (https://api.chess.com/pub/...).
+import { Chess } from 'chess.js';
 // No login is needed; only finished games are published there.
 
 const API = 'https://api.chess.com/pub/player';
@@ -69,4 +70,32 @@ export function describeGame(g, username) {
     timeClass: g.time_class || '',
     date: date ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '',
   };
+}
+
+// chess.com stores a game's moves in a compact code ("TCN"): two characters per
+// move, one for the from-square and one for the to-square (promotions folded in).
+const TCN = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?{~}(^)[_]@#$,./&-*++=';
+
+function decodeTcn(code) {
+  const sq = (n) => TCN[n % 8] + (Math.floor(n / 8) + 1);
+  const moves = [];
+  for (let i = 0; i + 1 < code.length; i += 2) {
+    const from = TCN.indexOf(code[i]);
+    let to = TCN.indexOf(code[i + 1]);
+    let promotion;
+    if (to > 63) {
+      promotion = 'qnrbkp'[Math.floor((to - 64) / 3)];
+      to = from + (from < 16 ? -8 : 8) + ((to - 1) % 3) - 1;
+    }
+    moves.push({ from: sq(from), to: sq(to), promotion });
+  }
+  return moves;
+}
+
+// Builds a PGN from a chess.com game's move code and headers.
+export function pgnFromTcn(code, headers = {}) {
+  const chess = headers.FEN ? new Chess(headers.FEN) : new Chess();
+  for (const m of decodeTcn(code)) chess.move(m);
+  for (const [k, v] of Object.entries(headers)) chess.header(k, String(v));
+  return chess.pgn();
 }
